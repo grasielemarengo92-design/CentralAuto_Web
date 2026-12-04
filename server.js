@@ -4,6 +4,7 @@ const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
+const registerWhatsApp = require('./whatsapp');
 const Database = require('better-sqlite3');
 
 const app = express();
@@ -54,10 +55,12 @@ const upload = multer({
   limits: { fileSize: 8 * 1024 * 1024, files: 20 }
 });
 
-app.use(express.json({limit:'2mb'}));
+app.use(express.json({limit:'2mb', verify: (req, res, buf) => { req.rawBody = Buffer.from(buf); }}));
 app.use(express.urlencoded({extended:true}));
 app.use('/uploads', express.static(path.join(ROOT, 'uploads')));
 app.use(express.static(path.join(ROOT, 'public')));
+
+registerWhatsApp(app, db);
 
 function auth(req,res,next){
   const token=(req.headers.authorization||'').replace('Bearer ','');
