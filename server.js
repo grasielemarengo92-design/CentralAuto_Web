@@ -129,13 +129,28 @@ app.get('/api/vehicles/:id',auth,(req,res)=>{
   v.photos=db.prepare('SELECT * FROM photos WHERE vehicle_id=? ORDER BY sort_order,id').all(v.id);res.json(v);
 });
 app.post('/api/vehicles',auth,(req,res)=>{
- const v=req.body||{}; if(!v.brand||!v.model)return res.status(400).json({error:'Marca e modelo são obrigatórios.'});
+ const v=req.body||{};
+ if(typeof v.description==='string' && !v.brand && !v.model){
+  const description=v.description.trim();
+  if(!description||description.length>4000)return res.status(400).json({error:'Informe uma descrição de até 4.000 caracteres.'});
+  const label=description.split(/\r?\n/,1)[0].slice(0,120);
+  const result=db.prepare('INSERT INTO vehicles(user_id,brand,model,description) VALUES(?,?,?,?)').run(req.user.id,'',label,description);
+  return res.json({id:result.lastInsertRowid});
+ }
+ if(!v.brand||!v.model)return res.status(400).json({error:'Informe uma descrição para o veículo.'});
  const description=v.description||generateDescription(v);
  const info=db.prepare(`INSERT INTO vehicles(user_id,brand,model,version,year,mileage,price,city,state,color,fuel,transmission,plate_end,notes,description,stock_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id,v.brand,v.model,v.version||'',v.year||'',Number(v.mileage)||0,Number(v.price)||0,v.city||'',v.state||'',v.color||'',v.fuel||'',v.transmission||'',v.plate_end||'',v.notes||'',description,v.stock_status||'AVAILABLE');
  res.json({id:info.lastInsertRowid});
 });
 app.put('/api/vehicles/:id',auth,(req,res)=>{
  const v=req.body||{}; const exists=db.prepare('SELECT id FROM vehicles WHERE id=? AND user_id=?').get(req.params.id,req.user.id); if(!exists)return res.status(404).json({error:'Veículo não encontrado.'});
+ if(typeof v.description==='string' && Object.keys(v).length===1){
+  const description=v.description.trim();
+  if(!description||description.length>4000)return res.status(400).json({error:'Informe uma descrição de até 4.000 caracteres.'});
+  const label=description.split(/\r?\n/,1)[0].slice(0,120);
+  db.prepare("UPDATE vehicles SET description=?,model=CASE WHEN brand='' THEN ? ELSE model END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?").run(description,label,req.params.id,req.user.id);
+  return res.json({ok:true});
+ }
  const description=v.description||generateDescription(v);
  db.prepare(`UPDATE vehicles SET brand=?,model=?,version=?,year=?,mileage=?,price=?,city=?,state=?,color=?,fuel=?,transmission=?,plate_end=?,notes=?,description=?,stock_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?`).run(v.brand,v.model,v.version||'',v.year||'',Number(v.mileage)||0,Number(v.price)||0,v.city||'',v.state||'',v.color||'',v.fuel||'',v.transmission||'',v.plate_end||'',v.notes||'',description,v.stock_status||'AVAILABLE',req.params.id,req.user.id);
  res.json({ok:true});

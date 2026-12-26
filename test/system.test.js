@@ -33,6 +33,21 @@ test('Sistema de atendimento: autenticação, estoque, campanhas e webhooks',asy
   assert.equal((await nativeFetch(base+'/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verification-test&hub.challenge=123')).status,200);
   assert.equal((await webhook(payload('invalid'),false)).status,401);
  });
+ await t.test('salva e edita estoque usando apenas descrição e mantém as fotos',async()=>{
+  const description='Celta 2014\nPreço: R$ 32.000\nCâmbio manual';
+  const created=await request('/api/vehicles',{description});
+  assert.equal(created.status,200);
+  const {id}=await created.json();
+  const photos=new FormData();
+  photos.append('photos',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')],{type:'image/png'}),'carro.png');
+  const uploaded=await nativeFetch(base+'/api/vehicles/'+id+'/photos',{method:'POST',headers:{Authorization:'Bearer '+token},body:photos});
+  assert.equal(uploaded.status,200);
+  assert.equal((await request('/api/vehicles/'+id,{description:description+'\nFlex'},'PUT')).status,200);
+  const details=await (await request('/api/vehicles/'+id,null,'GET')).json();
+  assert.equal(details.description,description+'\nFlex');
+  assert.equal(details.photos.length,1);
+  assert.equal((await nativeFetch(base+'/uploads/'+details.photos[0].filename,{headers:{Authorization:'Bearer '+token}})).status,200);
+ });
  await t.test('não responde nem armazena contato orgânico ou anúncio desconhecido',async()=>{
   await webhook(payload('organic'));await webhook(payload('unknown','Oi',{referral:{source_type:'ad',source_id:'11111111'}}));
   assert.equal(db.prepare('SELECT COUNT(*) n FROM crm_leads').get().n,0);assert.equal(sent.length,0);

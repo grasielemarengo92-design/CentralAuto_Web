@@ -18,7 +18,7 @@ module.exports = function registerWhatsApp(app,db,auth) {
  const required=['WHATSAPP_ACCESS_TOKEN','WHATSAPP_PHONE_NUMBER_ID','WHATSAPP_VERIFY_TOKEN','META_APP_SECRET','OPENAI_API_KEY','WHATSAPP_API_VERSION'];
  const admin=(req,res,next)=>req.user.role==='admin'?next():res.status(403).json({error:'Acesso restrito à administração.'});
  const enabled=()=>db.prepare("SELECT value FROM crm_settings WHERE key='enabled'").get().value==='1';
- const ready=()=>required.every(k=>env[k]) && (!env.RENDER || env.DATA_PERSISTENT==='true');
+ const ready=()=>!env.RENDER && required.every(k=>env[k]);
  const leadById=id=>db.prepare('SELECT * FROM crm_leads WHERE id=?').get(id);
  const now=()=>Date.now();
  function canSend(id,epoch) {
@@ -109,10 +109,12 @@ module.exports = function registerWhatsApp(app,db,auth) {
  }
  const timer=setInterval(drain,1500);timer.unref();
  app.get('/webhooks/whatsapp',(req,res)=>{
+  if(env.RENDER)return res.sendStatus(404);
   if(env.WHATSAPP_VERIFY_TOKEN && req.query['hub.mode']==='subscribe' && req.query['hub.verify_token']===env.WHATSAPP_VERIFY_TOKEN)return res.status(200).send(String(req.query['hub.challenge']||''));
   res.sendStatus(403);
  });
  app.post('/webhooks/whatsapp',(req,res)=>{
+  if(env.RENDER)return res.sendStatus(404);
   if(!env.META_APP_SECRET)return res.sendStatus(503);
   const signature=req.get('x-hub-signature-256')||'';
   const expected='sha256='+crypto.createHmac('sha256',env.META_APP_SECRET).update(req.rawBody||Buffer.alloc(0)).digest('hex');
@@ -184,6 +186,7 @@ module.exports = function registerWhatsApp(app,db,auth) {
   db.prepare('UPDATE crm_leads SET status=?,human=1,epoch=epoch+1,updated_at=? WHERE id=?').run(req.body.status,now(),req.params.id);res.json({ok:true});
  });
  app.post('/api/crm/leads/:id/messages',async(req,res)=>{
+  if(env.RENDER)return res.status(409).json({error:'Envie a mensagem pelo aplicativo WhatsApp.'});
   const lead=leadById(req.params.id);
   if(!lead||!lead.human)return res.status(409).json({error:'Assuma a conversa antes de enviar.'});
   if(!env.WHATSAPP_ACCESS_TOKEN||!env.WHATSAPP_PHONE_NUMBER_ID||!env.WHATSAPP_API_VERSION)return res.status(409).json({error:'Configure a conexão com o WhatsApp.'});

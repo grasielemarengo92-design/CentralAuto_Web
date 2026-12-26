@@ -38,9 +38,9 @@ async function dashboard(){
  $('#content').innerHTML=heading('CADA CONTATO, UMA OPORTUNIDADE','Sua loja em movimento.','Acompanhe o atendimento e encontre sua próxima venda.','<button class="primary" id="newVehicle">＋ Cadastrar veículo</button>')+
  '<div class="hero"><div><span class="eyebrow">ATENDIMENTO SÓ CARROS</span><h2>Do anúncio à conversa.<br>Da conversa à sua equipe.</h2><p>O atendimento automático começa apenas em anúncios cadastrados. Você assume a conversa quando quiser.</p><button class="lightbtn" id="openLeads">Ver atendimentos <span>↗</span></button></div><div class="orbit" aria-hidden="true"><span>SC</span><i></i><b>CONEXÕES QUE AVANÇAM</b></div></div>'+
  '<div class="grid stats">'+[['Leads recebidos',leads.length,'Origem publicitária'],['Em atendimento',leads.filter(l=>['NEW','QUALIFYING'].includes(l.status)).length,'Conversas em andamento'],['Qualificados',qualified,'Prontos para a equipe'],['No estoque',stock.filter(v=>v.stock_status==='AVAILABLE').length,'Veículos disponíveis']].map(([t,n,d])=>'<div class="card stat"><span>'+t+'</span><b>'+n+'</b><small>'+d+'</small></div>').join('')+'</div>'+
- '<div class="dashboardbottom"><div class="card"><div class="sectiontitle"><h3>Conversas recentes</h3><button class="textbtn" id="allLeads">Ver todas ↗</button></div>'+leadRows(leads.slice(0,5))+'</div><div class="card connection"><span class="eyebrow">SUA OPERAÇÃO</span><h3>'+ (status.enabled?'Atendimento ativo':'Atendimento pausado')+'</h3><p class="muted">'+(status.ready?'A conexão está configurada. Ative ou pause em Conexões.':'Conclua a conexão com a Meta, a IA e o armazenamento para ativar.')+'</p><div class="statusline"><span class="dot '+(status.ready?'':'off')+'"></span>'+(status.ready?'Configuração completa':'Configuração pendente')+'</div><button class="ghost wide" id="settings">Gerenciar conexões →</button></div></div>';
+ '<div class="dashboardbottom"><div class="card"><div class="sectiontitle"><h3>Conversas recentes</h3><button class="textbtn" id="allLeads">Ver todas ↗</button></div>'+leadRows(leads.slice(0,5))+'</div><div class="card connection"><h3>Compartilhar veículos</h3><p class="muted">Abra o estoque para enviar fotos e a descrição pelo WhatsApp.</p><button class="ghost wide" id="settings">Abrir estoque →</button></div></div>';
  if(!status.persistent)$('#content').insertAdjacentHTML('afterbegin','<div class="notice" style="margin:0 0 24px"><strong>Plano gratuito · armazenamento temporário</strong><p>Reinícios e novas publicações podem apagar os cadastros e as fotos. Conecte armazenamento permanente antes de usar com clientes reais.</p></div>');
- $('#newVehicle').onclick=()=>vehicleModal();$('#openLeads').onclick=$('#allLeads').onclick=()=>navigate('leads');$('#settings').onclick=()=>navigate('accounts');bindLeadLinks();
+ $('#newVehicle').onclick=()=>vehicleModal();$('#openLeads').onclick=$('#allLeads').onclick=()=>navigate('leads');$('#settings').onclick=()=>navigate('vehicles');bindLeadLinks();
 }
 function leadRows(items){return items.length?'<div class="leadrows">'+items.map(l=>'<button class="leadrow" data-lead="'+l.id+'"><span class="avatar">'+esc((l.name||'?')[0])+'</span><span class="leadname"><strong>'+esc(l.name||l.phone)+'</strong><small>'+esc(l.campaign_name||'Campanha')+' · '+esc(l.model||'Veículo')+'</small></span>'+badge(l.status)+'<span class="arrow">↗</span></button>').join('')+'</div>':empty('Seu próximo cliente aparece aqui','Cadastre um veículo, vincule o anúncio e conecte o WhatsApp.');}
 function bindLeadLinks(){document.querySelectorAll('[data-lead]').forEach(b=>b.onclick=()=>action(()=>conversation(Number(b.dataset.lead))));}
@@ -63,17 +63,87 @@ async function conversation(id){
 }
 function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function vehicles(){
- const data=await api('/api/vehicles');
- $('#content').innerHTML=heading('ESTOQUE','O próximo carro começa aqui.','Dados confirmados do estoque são a fonte das respostas do atendimento.','<button class="primary" id="newVehicle">＋ Cadastrar veículo</button>')+'<div class="vehicles">'+(data.length?data.map(v=>'<article class="card vehicle"><div class="vehicleart"><span>'+esc(v.brand)+'</span><svg viewBox="0 0 240 90" aria-hidden="true"><path d="M23 59L35 39 75 34 98 15h65l34 24 23 8v22h-25a18 18 0 0 0-36 0H82a18 18 0 0 0-36 0H23z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="64" cy="69" r="12" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="177" cy="69" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M85 34l18-13h54l22 13z" fill="currentColor" opacity=".3"/></svg></div><div class="vehiclebody"><div class="sectiontitle"><span class="eyebrow">'+esc(v.brand)+'</span><span class="badge">'+(v.stock_status==='AVAILABLE'?'Disponível':'Vendido')+'</span></div><h3>'+esc(v.model)+'</h3><p class="muted">'+esc(v.version||'')+' · '+esc(v.year)+' · '+Number(v.mileage).toLocaleString('pt-BR')+' km</p><div class="price">'+(v.price>0?money(v.price):'Preço a confirmar')+'</div><div class="actions"><button class="ghost" data-vehicle="'+v.id+'">Editar veículo ↗</button><button class="textbtn" data-ad="'+v.id+'">Criar anúncio</button></div></div></article>').join(''):empty('Seu estoque começa aqui','Cadastre fotos, preço e informações confirmadas de cada veículo.'))+'</div>';
- $('#newVehicle').onclick=()=>vehicleModal();document.querySelectorAll('[data-vehicle]').forEach(b=>b.onclick=()=>action(()=>vehicleModal(Number(b.dataset.vehicle))));document.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>action(()=>adModal(Number(b.dataset.ad))));
+ const stock=await api('/api/vehicles');
+ $('#content').innerHTML=heading('ESTOQUE','Estoque de veículos','Cadastre as fotos e o texto que você quer compartilhar.','<button class="primary" id="newVehicle">＋ Cadastrar veículo</button>')+
+ '<div class="filters"><input id="stockSearch" aria-label="Buscar veículo" placeholder="Buscar por modelo ou descrição"></div><div class="vehicles" id="stockCards"></div>';
+ const normalize=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ function draw(){
+  const term=normalize($('#stockSearch').value.trim());
+  const matches=stock.filter(v=>normalize([v.brand,v.model,v.description].join(' ')).includes(term));
+  $('#stockCards').innerHTML=matches.length?matches.map(v=>'<article class="card"><p class="preline">'+esc(v.description)+'</p><div class="actions"><button class="ghost" data-edit-stock="'+v.id+'">Editar fotos e descrição</button><button class="primary" data-share-stock="'+v.id+'">Compartilhar</button></div></article>').join(''):empty('Nenhum veículo encontrado','Cadastre um veículo ou tente outra busca.');
+  document.querySelectorAll('[data-edit-stock]').forEach(b=>b.onclick=()=>action(()=>vehicleModal(Number(b.dataset.editStock))));
+  document.querySelectorAll('[data-share-stock]').forEach(b=>b.onclick=()=>action(()=>vehicleModal(Number(b.dataset.shareStock),true)));
+ }
+ $('#stockSearch').oninput=draw;
+ $('#newVehicle').onclick=()=>action(()=>vehicleModal());
+ draw();
 }
-async function vehicleModal(id){
- const v=id?await api('/api/vehicles/'+id):{};
- const specs=[['brand','Marca'],['model','Modelo'],['version','Versão'],['year','Ano'],['mileage','Quilometragem','number'],['price','Preço (R$)','number'],['city','Cidade'],['state','Estado'],['color','Cor'],['fuel','Combustível'],['transmission','Câmbio'],['plate_end','Final da placa']];
- modal('<span class="eyebrow">ESTOQUE SÓ CARROS</span><h2>'+(id?'Editar veículo':'Novo veículo')+'</h2><form id="vehicleForm"><div class="formgrid">'+specs.map(([k,l,t])=>input(k,l,v[k]||'',t||'text',['brand','model'].includes(k)?'required':t==='number'?'min="0" step="any"':'')).join('')+'<label class="field">Situação<select name="stock_status"><option value="AVAILABLE">Disponível</option><option value="SOLD" '+(v.stock_status==='SOLD'?'selected':'')+'>Vendido</option></select></label><label class="field">Fotos<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label><label class="field full">Características confirmadas<textarea name="notes" rows="3">'+esc(v.notes)+'</textarea></label><label class="field full">Descrição do anúncio<textarea name="description" rows="4">'+esc(v.description)+'</textarea></label></div><div id="photos" class="photo-list"></div><div class="actions"><button class="primary">Salvar veículo</button>'+(id?'<button class="textbtn danger" id="deleteVehicle" type="button">Excluir veículo</button>':'')+'</div></form>');
- $('#vehicleForm').onsubmit=e=>{e.preventDefault();action(async()=>{const f=new FormData(e.target);const body=Object.fromEntries([...f].filter(([k])=>k!=='photos'));const result=await api('/api/vehicles'+(id?'/'+id:''),{method:id?'PUT':'POST',body});const files=e.target.elements.photos.files;if(files.length){const fd=new FormData();for(const file of files)fd.append('photos',file);await api('/api/vehicles/'+(id||result.id)+'/photos',{method:'POST',body:fd});}$('#modal').remove();await load();toast('Veículo salvo.');});};
- if(id)$('#deleteVehicle').onclick=()=>{if(confirm('Excluir este veículo do estoque?'))action(async()=>{await api('/api/vehicles/'+id,{method:'DELETE'});$('#modal').remove();await load();});};
- for(const photo of v.photos||[]){const r=await fetch('/uploads/'+encodeURIComponent(photo.filename),{headers:{Authorization:'Bearer '+token}});if(r.ok&&$('#photos')){const url=URL.createObjectURL(await r.blob());const img=document.createElement('img');img.className='photo';img.alt='Foto cadastrada do veículo';img.src=url;img.onload=()=>URL.revokeObjectURL(url);$('#photos').append(img);}}
+async function vehicleModal(id,sharing=false){
+ const vehicle=id?await api('/api/vehicles/'+id):{};
+ const title=sharing?'Compartilhar veículo':id?'Editar veículo':'Novo veículo';
+ modal('<h2>'+title+'</h2>'+(sharing?'<p class="preline">'+esc(vehicle.description)+'</p><div class="actions"><button id="copyVehicle" class="ghost">Copiar descrição</button><button id="shareVehicle" class="primary" disabled>Compartilhar fotos</button></div>':
+ '<form id="vehicleForm"><label class="field">Fotos<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple></label><label class="field">Descrição<textarea name="description" required maxlength="4000" rows="8" placeholder="Comece pelo modelo. Inclua preço, estado, combustível, final da placa e câmbio.">'+esc(vehicle.description)+'</textarea></label><button class="primary">Salvar veículo</button></form>')+
+ '<div id="photos" class="photo-list"></div>');
+ const gallery=$('#photos');
+ if(sharing){
+  $('#copyVehicle').onclick=()=>action(async()=>{await navigator.clipboard.writeText(vehicle.description||'');toast('Descrição copiada.');});
+ }else{
+  const form=$('#vehicleForm');
+  let savedId=id;
+  form.onsubmit=e=>{
+   e.preventDefault();
+   action(async()=>{
+    const button=form.querySelector('button');
+    button.disabled=true;
+    try{
+     const description=form.elements.description.value.trim();
+     const photos=[...form.elements.photos.files];
+     if(!description)throw Error('Preencha a descrição.');
+     if(!savedId&&!photos.length)throw Error('Adicione pelo menos uma foto.');
+     if(photos.length>20||photos.some(file=>file.size>8*1024*1024))throw Error('Escolha até 20 fotos, de até 8 MB cada.');
+     const result=await api('/api/vehicles'+(savedId?'/'+savedId:''),{method:savedId?'PUT':'POST',body:{description}});
+     savedId=savedId||result.id;
+     if(photos.length){
+      const upload=new FormData();
+      photos.forEach(file=>upload.append('photos',file));
+      await api('/api/vehicles/'+savedId+'/photos',{method:'POST',body:upload});
+     }
+     $('#modal')?.remove();
+     await load();
+     toast('Veículo salvo.');
+    }finally{button.disabled=false;}
+   });
+  };
+ }
+ const files=[];
+ for(const photo of vehicle.photos||[]){
+  const response=await fetch('/uploads/'+encodeURIComponent(photo.filename),{headers:{Authorization:'Bearer '+token}});
+  if(!response.ok||!gallery.isConnected)continue;
+  const blob=await response.blob();
+  files.push(new File([blob],photo.filename,{type:blob.type}));
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=photo.filename;
+  link.title='Baixar foto';
+  const image=document.createElement('img');
+  image.className='photo';
+  image.alt='Baixar foto do veículo';
+  image.src=url;
+  link.append(image);
+  gallery.append(link);
+ }
+ if(sharing&&gallery.isConnected){
+  const button=$('#shareVehicle');
+  const payload={files,text:vehicle.description||''};
+  if(files.length&&navigator.canShare?.(payload)){
+   button.disabled=false;
+   button.onclick=()=>action(async()=>{try{await navigator.share(payload);}catch(error){if(error.name!=='AbortError')throw error;}});
+  }else{
+   button.hidden=true;
+   if(files.length)gallery.insertAdjacentHTML('beforebegin','<p class="muted">Clique nas fotos para baixar e anexar na conversa do WhatsApp.</p>');
+  }
+ }
 }
 async function campaigns(){
  const [rows,stock]=await Promise.all([api('/api/crm/campaigns'),api('/api/vehicles')]);
@@ -87,15 +157,9 @@ async function reports(){
  $('#content').innerHTML=heading('RESULTADOS','Da primeira mensagem à venda.','Conversões registradas pela equipe. Relatório dos até 500 contatos mais recentes.')+'<div class="card">'+(rows.length?'<div class="tablewrap"><table class="table"><thead><tr><th>Campanha</th><th>Leads</th><th>Qualificados</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody>'+Object.entries(groups).map(([n,g])=>'<tr><td>'+esc(n)+'</td><td>'+g.total+'</td><td>'+g.qualified+'</td><td>'+g.won+'</td><td><div class="bar"><i style="width:'+Math.round(g.won/g.total*100)+'%"></i></div>'+Math.round(g.won/g.total*100)+'%</td></tr>').join('')+'</tbody></table></div>':empty('Os resultados vão aparecer aqui','Marque as vendas concluídas na ficha de cada atendimento.'))+'</div>';
 }
 async function accounts(){
- const [s,legacy]=await Promise.all([api('/api/crm/status'),api('/api/accounts')]);
- $('#content').innerHTML=heading('CONEXÕES','Sua central, conectada.','Acompanhe o que falta para iniciar o atendimento automático.')+
- '<div class="card"><div class="sectiontitle"><div><span class="eyebrow">WHATSAPP BUSINESS · META</span><h2>'+(s.enabled?'Atendimento automático ativo':'Atendimento automático pausado')+'</h2></div><button class="primary" id="toggleBot" '+(!s.ready&&!s.enabled?'disabled':'')+'>'+(s.enabled?'Pausar atendimento':'Ativar atendimento')+'</button></div><p class="muted">Somente contatos com referência publicitária validada e anúncio cadastrado iniciam atendimento. Ao assumir uma conversa, a IA para de responder.</p>'+
- '<div class="checks"><div><span>'+(s.missing.filter(k=>k!=='OPENAI_API_KEY').length?'○':'✓')+'</span><strong>WhatsApp oficial</strong><small>'+(s.missing.filter(k=>k!=='OPENAI_API_KEY').length?'Aguardando configuração':'Credenciais configuradas')+'</small></div><div><span>'+(s.missing.includes('OPENAI_API_KEY')?'○':'✓')+'</span><strong>Inteligência artificial</strong><small>'+(s.missing.includes('OPENAI_API_KEY')?'Aguardando chave da OpenAI':'Chave configurada')+'</small></div><div><span>'+(s.persistent?'✓':'○')+'</span><strong>Armazenamento permanente</strong><small>'+(s.persistent?'Configurado':'Pendente — dados locais são temporários')+'</small></div></div>'+
- '<p class="small muted">Callback do webhook</p><code class="callback">'+esc(location.origin+s.webhook)+'</code><div class="actions"><a class="primary buttonlink" href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">CONECTAR WHATSAPP COM META ↗</a><a class="ghost buttonlink" href="https://dashboard.render.com/web/srv-davs30142hec73dva4i0/env" target="_blank" rel="noopener">Configurar credenciais no Render ↗</a></div><p class="small muted">O botão abre o painel oficial da Meta. O login integrado depende da configuração e aprovação do aplicativo; ainda não está habilitado nesta instalação.</p></div>'+
- (s.missing.length?'<div class="notice"><h3>Configuração pendente</h3><p>Adicione no Render: '+s.missing.map(k=>'<code>'+esc(k)+'</code>').join(', ')+'.</p><p>Ative o campo <b>messages</b> no webhook oficial da Meta. O token de verificação deve ser o mesmo configurado no Render.</p></div>':'')+
- (s.failed?'<div class="notice"><h3>'+s.failed+' processamento(s) precisam de revisão</h3><p>Confira as conversas marcadas com erro antes de reenviar mensagens.</p></div>':'')+
- '<div class="card" style="margin-top:24px"><h3>Contas de anúncios existentes</h3><p class="muted">Cadastros preservados. A publicação automática de anúncios depende da integração oficial de cada conta.</p>'+legacy.map(a=>'<p>'+esc(a.name)+' · '+esc(a.provider)+' · '+esc(a.status)+'</p>').join('')+'<button class="ghost" id="addAccount">Cadastrar conta</button></div>';
- $('#toggleBot').onclick=()=>action(async()=>{await api('/api/crm/automation',{method:'PUT',body:{enabled:!s.enabled}});await accounts();});
+ const legacy=await api('/api/accounts');
+ $('#content').innerHTML=heading('ATENDIMENTO MANUAL','WhatsApp da loja','Abra um veículo no estoque para compartilhar as fotos e a descrição.')+
+ '<div class="card"><h3>Contas de anúncios</h3>'+legacy.map(a=>'<p>'+esc(a.name)+' · '+esc(a.provider)+'</p>').join('')+'<button class="ghost" id="addAccount">Cadastrar conta</button></div>';
  $('#addAccount').onclick=()=>{const name=prompt('Nome da conta de anúncios:');if(name)action(async()=>{await api('/api/accounts',{method:'POST',body:{name,provider:'Meta'}});await accounts();});};
 }
 async function adModal(id){
