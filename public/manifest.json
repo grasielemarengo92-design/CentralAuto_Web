@@ -1,1 +1,1 @@
-{"name":"Central Auto","short_name":"Central Auto","start_url":"/","display":"standalone","background_color":"#090a0d","theme_color":"#e11d2e","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{"name":"Só Carros — Central de Atendimento","short_name":"Só Carros","lang":"pt-BR","start_url":"/","display":"standalone","background_color":"#0b1220","theme_color":"#0b1220","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}

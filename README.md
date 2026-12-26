@@ -1,39 +1,30 @@
-# Central Auto Web
+# Só Carros — Central de atendimento
 
-Sistema web/PWA de gerenciamento de anúncios de veículos, com login multiusuário, veículos, anúncios, múltiplas contas por usuário, histórico e estrutura para integrações oficiais.
+Painel de estoque e qualificação de leads de anúncios para a Só Carros, Sinop-MT. Evolução do projeto CentralAuto_Web.
 
-## Rodar localmente
+## Executar
 
-Requer Node.js 20+.
+Node.js 24. Instale com `npm ci` e execute com `npm start`.
+Configure ADMIN_EMAIL, SETUP_CODE e JWT_SECRET no ambiente. No primeiro acesso, use o endereço autorizado e o código de configuração, e escolha sua senha.
 
-```bash
-npm install
-npm start
-```
+## Recursos
 
-Abra `http://localhost:10000`.
+- Estoque com fotos, preço, características e situação.
+- Vínculo entre anúncio da Meta, campanha e veículo.
+- Conversas, ficha de qualificação, controle humano e registro de vendas.
+- Webhook com assinatura, deduplicação e origem publicitária validada.
+- OpenAI para extração de informações declaradas; valores dos veículos vêm do banco.
+- Contas, rascunhos e histórico do projeto anterior preservados.
 
-O primeiro usuário cadastrado recebe o papel de administrador. Os seguintes recebem usuário comum.
+## Publicação atual
 
-## Deploy no Render
+O serviço existente usa a branch main e deploy automático no Render. Por decisão da administração, permanece no plano gratuito, com armazenamento temporário. O bot fica pausado até configurar as credenciais e armazenamento permanente.
 
-1. Crie um repositório no GitHub e envie todos estes arquivos.
-2. No Render, crie um **Web Service** conectado ao repositório.
-3. Build Command: `npm install`
-4. Start Command: `node server.js`
-5. Adicione `JWT_SECRET` como variável secreta (o `render.yaml` pode gerar uma automaticamente).
-6. Faça o deploy.
+**A integração real com Meta/OpenAI ainda depende de credenciais e teste com a conta da loja.** O botão da Meta abre o painel oficial; Embedded Signup não está habilitado. Publicação automática de anúncios e transcrição de mídia não fazem parte desta entrega.
 
-### Banco de dados
+Veja [DEPLOYMENT.md](DEPLOYMENT.md) para configuração, limitações e primeiro acesso.
 
-A versão inicial usa SQLite. No Render, o filesystem do serviço não deve ser tratado como armazenamento permanente. Para produção, troque a camada de persistência por PostgreSQL e use armazenamento de objetos para fotos. A arquitetura da API já separa a persistência o suficiente para essa evolução.
+## Verificação
 
-## Meta/Facebook
+`npm test` executa os testes automatizados com Meta e OpenAI simuladas. Não envia mensagens reais.
 
-Não há senha do Facebook no sistema. Não há captura de cookies nem automação de navegador. A camada de publicação registra a solicitação e informa que a publicação real depende das APIs oficiais e permissões disponibilizadas pela Meta para o caso de uso.
-
-Antes de ativar OAuth real, configure client IDs/segredos no servidor, nunca no frontend. Use variáveis de ambiente e um fluxo OAuth oficial.
-
-## PWA
-
-O app possui `manifest.json` e pode ser instalado pelo navegador quando servido em HTTPS.

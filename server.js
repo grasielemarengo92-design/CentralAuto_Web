@@ -5,13 +5,16 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const registerWhatsApp = require('./whatsapp');
-const Database = require('better-sqlite3');
+const Database = require('./database');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 10000;
-const JWT_SECRET = process.env.JWT_SECRET || 'change-this-in-production';
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(48).toString('hex');
 const ROOT = __dirname;
-const db = new Database(path.join(ROOT, 'central-auto.db'));
+const DATA_DIR = process.env.DATA_DIR || ROOT;
+fs.mkdirSync(path.join(DATA_DIR, 'uploads'), {recursive:true});
+const db = new Database(path.join(DATA_DIR, 'central-auto.db'));
 
 db.pragma('journal_mode = WAL');
 db.exec(`
@@ -49,22 +52,29 @@ CREATE TABLE IF NOT EXISTS publications (
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_, __, cb) => cb(null, path.join(ROOT, 'uploads')),
-    filename: (_, file, cb) => cb(null, Date.now() + '-' + Math.random().toString(36).slice(2) + path.extname(file.originalname))
+    destination: (_, __, cb) => cb(null, path.join(DATA_DIR, 'uploads')),
+    filename: (_, file, cb) => cb(null, crypto.randomUUID() + ({'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp'}[file.mimetype] || '.bin'))
   }),
+  fileFilter: (_, file, cb) => cb(null, ['image/jpeg','image/png','image/webp'].includes(file.mimetype)),
   limits: { fileSize: 8 * 1024 * 1024, files: 20 }
 });
 
 app.use(express.json({limit:'2mb', verify: (req, res, buf) => { req.rawBody = Buffer.from(buf); }}));
 app.use(express.urlencoded({extended:true}));
-app.use('/uploads', express.static(path.join(ROOT, 'uploads')));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','same-origin');res.set('X-Frame-Options','DENY');if(req.path.startsWith('/api/'))res.set('Cache-Control','no-store');next();});
+app.use('/uploads', auth, express.static(path.join(DATA_DIR, 'uploads')));
 app.use(express.static(path.join(ROOT, 'public')));
 
-registerWhatsApp(app, db);
+const whatsapp = registerWhatsApp(app, db, auth);
+app.get('/healthz', (req,res)=>{db.prepare('SELECT 1').get();res.json({ok:true,version:'2.0.0'});});
+const attempts=new Map();
+app.use('/api/auth', (req,res,next)=>{const now=Date.now();for(const [k,v] of attempts)if(v.until<now)attempts.delete(k);const key=req.ip;const v=attempts.get(key)||{count:0,until:now+900000};v.count++;attempts.set(key,v);if(v.count>30)return res.status(429).json({error:'Muitas tentativas. Aguarde 15 minutos.'});next();});
 
 function auth(req,res,next){
   const token=(req.headers.authorization||'').replace('Bearer ','');
-  try { req.user=jwt.verify(token,JWT_SECRET); next(); }
+  try { const claims=jwt.verify(token,JWT_SECRET,{algorithms:['HS256']}); req.user=db.prepare('SELECT id,name,email,role FROM users WHERE id=?').get(claims.id);if(!req.user)throw Error();next(); }
   catch { res.status(401).json({error:'Sessão expirada ou não autorizada.'}); }
 }
 function vehicleText(v){
@@ -85,7 +95,10 @@ function generateDescription(v){
 
 app.post('/api/auth/register',(req,res)=>{
   const {name,email,password}=req.body||{};
-  if(!name||!email||!password||password.length<6) return res.status(400).json({error:'Informe nome, e-mail e senha com pelo menos 6 caracteres.'});
+  if(!process.env.SETUP_CODE || typeof req.body.setup_code!=='string' || req.body.setup_code!==process.env.SETUP_CODE)return res.status(403).json({error:'Informe o código de configuração disponível na variável SETUP_CODE do Render.'});
+  if(typeof name!=='string'||typeof email!=='string'||typeof password!=='string'||password.length<12||password.length>72||name.length>120||!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({error:'Informe nome, e-mail válido e senha de 12 a 72 caracteres.'});
+  if(!process.env.ADMIN_EMAIL || email.trim().toLowerCase()!==process.env.ADMIN_EMAIL.toLowerCase())return res.status(403).json({error:'Cadastro restrito ao e-mail da administração.'});
+  if(db.prepare('SELECT COUNT(*) c FROM users').get().c>0)return res.status(403).json({error:'Cadastro inicial já concluído. Entre com sua conta.'});
   try{
     const count=db.prepare('SELECT COUNT(*) c FROM users').get().c;
     const hash=bcrypt.hashSync(password,12);
@@ -127,8 +140,8 @@ app.put('/api/vehicles/:id',auth,(req,res)=>{
  db.prepare(`UPDATE vehicles SET brand=?,model=?,version=?,year=?,mileage=?,price=?,city=?,state=?,color=?,fuel=?,transmission=?,plate_end=?,notes=?,description=?,stock_status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?`).run(v.brand,v.model,v.version||'',v.year||'',Number(v.mileage)||0,Number(v.price)||0,v.city||'',v.state||'',v.color||'',v.fuel||'',v.transmission||'',v.plate_end||'',v.notes||'',description,v.stock_status||'AVAILABLE',req.params.id,req.user.id);
  res.json({ok:true});
 });
-app.delete('/api/vehicles/:id',auth,(req,res)=>{db.prepare('DELETE FROM vehicles WHERE id=? AND user_id=?').run(req.params.id,req.user.id);res.json({ok:true});});
-app.post('/api/vehicles/:id/photos',auth,upload.array('photos',20),(req,res)=>{
+app.delete('/api/vehicles/:id',auth,(req,res)=>{if(db.prepare('SELECT id FROM crm_campaigns WHERE vehicle_id=?').get(req.params.id))return res.status(409).json({error:'Veículo vinculado a campanha. Marque como vendido para preservar o histórico.'});db.prepare('DELETE FROM vehicles WHERE id=? AND user_id=?').run(req.params.id,req.user.id);res.json({ok:true});});
+app.post('/api/vehicles/:id/photos',auth,(req,res,next)=>{if(!db.prepare('SELECT id FROM vehicles WHERE id=? AND user_id=?').get(req.params.id,req.user.id))return res.status(404).json({error:'Veículo não encontrado.'});next();},upload.array('photos',20),(req,res)=>{
  const v=db.prepare('SELECT id FROM vehicles WHERE id=? AND user_id=?').get(req.params.id,req.user.id); if(!v)return res.status(404).json({error:'Veículo não encontrado.'});
  const start=db.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 n FROM photos WHERE vehicle_id=?').get(v.id).n;
  const stmt=db.prepare('INSERT INTO photos(vehicle_id,filename,sort_order,is_primary) VALUES(?,?,?,?)');
@@ -160,4 +173,7 @@ app.post('/api/ads/:id/publish',auth,(req,res)=>{
 app.get('/api/history',auth,(req,res)=>res.json(db.prepare(`SELECT p.*,a.title,v.brand,v.model,ac.name account_name,ac.provider FROM publications p JOIN ads a ON a.id=p.ad_id JOIN vehicles v ON v.id=a.vehicle_id JOIN accounts ac ON ac.id=p.account_id WHERE a.user_id=? ORDER BY p.id DESC`).all(req.user.id)));
 
 app.get('/{*splat}',(req,res)=>res.sendFile(path.join(ROOT,'public','index.html')));
-app.listen(PORT,()=>console.log(`Central Auto rodando na porta ${PORT}`));
+app.use((err,req,res,next)=>{console.error('request_failed',err.code||err.name);if(!res.headersSent)res.status(400).json({error:'Não foi possível concluir a operação. Confira os dados.'});});
+if(require.main===module){const server=app.listen(PORT,'0.0.0.0',()=>console.log(`Só Carros na porta ${PORT}`));process.on('SIGTERM',()=>{whatsapp.stop();server.close(()=>{db.close();process.exit(0);});});}
+module.exports={app,db,whatsapp};
+

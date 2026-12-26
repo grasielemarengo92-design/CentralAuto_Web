@@ -1,5 +1,12 @@
 node_modules/
 .env
-central-auto.db
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
 uploads/*
 !uploads/.gitkeep
+test/runtime-*/
+test/ui-*/
+*.log
