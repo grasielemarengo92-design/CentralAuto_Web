@@ -67,7 +67,7 @@ app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('Re
 app.use('/uploads', auth, express.static(path.join(DATA_DIR, 'uploads')));
 app.use(express.static(path.join(ROOT, 'public')));
 
-const whatsapp = registerWhatsApp(app, db, auth);
+const whatsapp = registerWhatsApp(app, db, auth, path.join(DATA_DIR, 'uploads'));
 app.get('/healthz', (req,res)=>{db.prepare('SELECT 1').get();res.json({ok:true,version:'2.0.0'});});
 const attempts=new Map();
 app.use('/api/auth', (req,res,next)=>{const now=Date.now();for(const [k,v] of attempts)if(v.until<now)attempts.delete(k);const key=req.ip;const v=attempts.get(key)||{count:0,until:now+900000};v.count++;attempts.set(key,v);if(v.count>30)return res.status(429).json({error:'Muitas tentativas. Aguarde 15 minutos.'});next();});

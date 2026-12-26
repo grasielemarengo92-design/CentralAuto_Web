@@ -157,9 +157,15 @@ async function reports(){
  $('#content').innerHTML=heading('RESULTADOS','Da primeira mensagem à venda.','Conversões registradas pela equipe. Relatório dos até 500 contatos mais recentes.')+'<div class="card">'+(rows.length?'<div class="tablewrap"><table class="table"><thead><tr><th>Campanha</th><th>Leads</th><th>Qualificados</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody>'+Object.entries(groups).map(([n,g])=>'<tr><td>'+esc(n)+'</td><td>'+g.total+'</td><td>'+g.qualified+'</td><td>'+g.won+'</td><td><div class="bar"><i style="width:'+Math.round(g.won/g.total*100)+'%"></i></div>'+Math.round(g.won/g.total*100)+'%</td></tr>').join('')+'</tbody></table></div>':empty('Os resultados vão aparecer aqui','Marque as vendas concluídas na ficha de cada atendimento.'))+'</div>';
 }
 async function accounts(){
- const legacy=await api('/api/accounts');
- $('#content').innerHTML=heading('ATENDIMENTO MANUAL','WhatsApp da loja','Abra um veículo no estoque para compartilhar as fotos e a descrição.')+
+ const [legacy,status]=await Promise.all([api('/api/accounts'),api('/api/crm/status')]);
+ $('#content').innerHTML=heading('CONEXÕES','WhatsApp da loja','Configure o recebimento de mensagens de anúncios e ative as respostas prontas.')+
+ '<div class="card"><h3>'+(status.enabled&&status.ready?'Atendimento automático ativo':'Atendimento automático pausado')+'</h3>'+
+ (status.missing.length?'<p>Variáveis pendentes no Render: '+status.missing.map(key=>'<code>'+esc(key)+'</code>').join(', ')+'</p>':'<p>Configure o webhook na Meta e vincule o anúncio ao veículo em Campanhas.</p>')+
+ '<p class="muted">Callback do webhook</p><code class="callback">'+esc(location.origin+status.webhook)+'</code>'+
+ (!status.persistent?'<p class="muted">Armazenamento temporário. Um reinício pode apagar os cadastros e desligar o bot.</p>':'')+
+ '<div class="actions"><button class="primary" id="toggleWhatsApp" '+(!status.ready&&!status.enabled?'disabled':'')+'>'+(status.enabled?'Pausar atendimento':'Ativar atendimento')+'</button><a class="ghost buttonlink" href="https://dashboard.render.com/web/srv-davs30142hec73dva4i0/env" target="_blank" rel="noopener">Configurar no Render ↗</a></div></div>'+
  '<div class="card"><h3>Contas de anúncios</h3>'+legacy.map(a=>'<p>'+esc(a.name)+' · '+esc(a.provider)+'</p>').join('')+'<button class="ghost" id="addAccount">Cadastrar conta</button></div>';
+ $('#toggleWhatsApp').onclick=()=>action(async()=>{await api('/api/crm/automation',{method:'PUT',body:{enabled:!status.enabled}});await accounts();});
  $('#addAccount').onclick=()=>{const name=prompt('Nome da conta de anúncios:');if(name)action(async()=>{await api('/api/accounts',{method:'POST',body:{name,provider:'Meta'}});await accounts();});};
 }
 async function adModal(id){

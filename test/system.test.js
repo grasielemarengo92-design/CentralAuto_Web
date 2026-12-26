@@ -5,9 +5,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const dir=fs.mkdtempSync(path.join(__dirname,'runtime-'));
 Object.assign(process.env,{DATA_DIR:dir,SETUP_CODE:'test-setup',ADMIN_EMAIL:'test@example.com',JWT_SECRET:crypto.randomBytes(32).toString('hex'),WHATSAPP_ACCESS_TOKEN:'test',WHATSAPP_PHONE_NUMBER_ID:'123456',WHATSAPP_VERIFY_TOKEN:'verification-test',META_APP_SECRET:'signature-test',OPENAI_API_KEY:'test',WHATSAPP_API_VERSION:'v23.0',DATA_PERSISTENT:'true'});
-const nativeFetch=global.fetch;const sent=[];let analysis={profile:{},intent:'qualification'};let barrier=null;
+const nativeFetch=global.fetch;const sent=[];
 global.fetch=async(url,opt)=>{
- if(String(url).startsWith('https://api.openai.com/')){if(barrier)await barrier;return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(analysis)}}]}),{status:200});}
  if(String(url).startsWith('https://graph.facebook.com/')){sent.push(JSON.parse(opt.body));return new Response(JSON.stringify({messages:[{id:'out-'+sent.length}]}),{status:200});}
  return nativeFetch(url,opt);
 };
@@ -53,8 +52,7 @@ test('Sistema de atendimento: autenticação, estoque, campanhas e webhooks',asy
   assert.equal(db.prepare('SELECT COUNT(*) n FROM crm_leads').get().n,0);assert.equal(sent.length,0);
  });
  await t.test('anúncio conhecido inicia conversa e preço vem do estoque',async()=>{
-  analysis={profile:{name:'Ana',city:'Sinop'},intent:'price'};
-  assert.equal((await webhook(payload('ad-1','Qual o preço?',{referral:{source_type:'ad',source_id:'987654321'}}))).status,200);
+  assert.equal((await webhook(payload('ad-1','Me chamo Ana, moro em Sinop. Qual o preço?',{referral:{source_type:'ad',source_id:'987654321'}}))).status,200);
   await idle();assert.equal(sent.length,1);assert.match(sent[0].text.body,/59\.000,00/);
   assert.equal(JSON.parse(db.prepare('SELECT profile FROM crm_leads WHERE id=1').get().profile).city,'Sinop');
  });
@@ -62,19 +60,12 @@ test('Sistema de atendimento: autenticação, estoque, campanhas e webhooks',asy
   await webhook(payload('ad-1','Qual o preço?',{referral:{source_type:'ad',source_id:'987654321'}}));await idle();assert.equal(sent.length,1);
  });
  await t.test('continuação válida sem referral mantém contexto e não repete campos',async()=>{
-  analysis={profile:{payment:'financiamento',financing:'sim',down_payment:'20000'},intent:'qualification'};
   await webhook(payload('followup','Tenho 20 mil para entrada e quero financiar'));await idle();
   assert.equal(sent.length,2);assert.match(sent[1].text.body,/carro para oferecer/);assert.doesNotMatch(sent[1].text.body,/nome|cidade/);
  });
  await t.test('assumir conversa silencia a IA',async()=>{
   await request('/api/crm/leads/1/control',{human:true},'PUT');await webhook(payload('human','Oi'));await idle();assert.equal(sent.length,2);
   assert.equal((await request('/api/crm/leads/1/messages',{body:'Olá, sou da equipe.'})).status,200);assert.equal(sent.length,3);
- });
- await t.test('transferência humana cancela geração em andamento',async()=>{
-  await request('/api/crm/leads/1/control',{human:false},'PUT');
-  let release;barrier=new Promise(r=>release=r);
-  await webhook(payload('race','Gostaria de continuar'));await new Promise(r=>setTimeout(r,20));
-  await request('/api/crm/leads/1/control',{human:true},'PUT');release();barrier=null;await idle();assert.equal(sent.length,3);
  });
  await t.test('mensagens diretas não reativam sessão publicitária expirada',async()=>{
   await request('/api/crm/leads/1/control',{human:false},'PUT');db.prepare('UPDATE crm_leads SET auto_until=?,last_inbound=? WHERE id=1').run(Date.now()-1000,Date.now()-90000000);
@@ -96,6 +87,16 @@ test('Sistema de atendimento: autenticação, estoque, campanhas e webhooks',asy
  await t.test('saúde e página respondem, sessão inválida não acessa fichas',async()=>{
   assert.equal((await nativeFetch(base+'/healthz')).status,200);assert.match(await (await nativeFetch(base+'/')).text(),/Só Carros/);
   assert.equal((await nativeFetch(base+'/api/crm/leads',{headers:{Authorization:'Bearer invalid'}})).status,401);
+ });
+ await t.test('troca o veículo de interesse e encaminha se o cliente pede um modelo ausente',async()=>{
+  const referral={source_type:'ad',source_id:'987654321'};
+  await webhook(payload('celta-switch','Quero saber sobre o Celta',{from:'5566999990004',referral}));
+  await idle();
+  assert.match(sent.at(-1).text.body,/Celta 2014/);
+  await webhook(payload('missing-car','Quero saber sobre a Hilux',{from:'5566999990004'}));
+  await idle();
+  assert.match(sent.at(-1).text.body,/chamar um vendedor/);
+  assert.equal(db.prepare('SELECT human FROM crm_leads WHERE phone=?').get('5566999990004').human,1);
  });
 });
 after(async()=>{whatsapp.stop();if(server)await new Promise(r=>server.close(r));db.close();global.fetch=nativeFetch;fs.rmSync(dir,{recursive:true,force:true});});
